@@ -4,6 +4,12 @@ A multiplayer game of tips, trust, and betrayal. Development follows [the full i
 
 Verified implementation commits are pushed to [`rajvardhan19/insider`](https://github.com/rajvardhan19/insider) on `main`, as authorized by the project owner.
 
+## Course documents (G1 Concept)
+
+- [Initial Game Design Document](docs/gdd.md)
+- [Initial Configuration Document](docs/configuration.md) and its machine-readable form, [`agent-config.json`](agent-config.json)
+- [Initial Project Plan and Risk Register](docs/project-plan.md)
+
 ## Run locally
 
 Requires Node.js 22.12 or newer and npm.
