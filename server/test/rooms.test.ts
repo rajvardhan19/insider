@@ -552,7 +552,10 @@ it("preserves custom turns through reconnect and replay, and presets clear the o
   }
   expect(views.get(replacement)?.phase).toBe("FINAL");
   await command(replacement, { type: "replay" });
+  // The ack can arrive before the state broadcast, so wait for the new view.
+  await until(() => views.get(replacement)?.phase === "LOBBY");
   expect(views.get(replacement)?.insiderTurns).toBe(1);
   await command(replacement, { type: "mode", mode: "FULL" });
+  await until(() => views.get(replacement)?.mode === "FULL");
   expect(views.get(replacement)?.insiderTurns).toBeUndefined();
 });
