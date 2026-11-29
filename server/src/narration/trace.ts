@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 /**
  * How the server chooses the source of each reveal's news line.
@@ -63,13 +64,27 @@ export function parseNarrationMode(value: string | undefined): NarrationMode {
   return mode as NarrationMode;
 }
 
-/** Appends each trace as one JSON line. Write failures never affect play. */
+/**
+ * Appends each trace as one JSON line. The file is opened once at startup, so
+ * a wrong path stops the server with a clear message instead of silently
+ * losing a playtest's evidence (as happened on 2026-11-29). After startup a
+ * write failure never affects play; it is reported once.
+ */
 export function jsonlTrace(path: string) {
-  return (record: RevealTrace) => {
+  const file = resolve(path);
+  try {
+    appendFileSync(file, "");
+  } catch {
+    throw new Error(`NARRATION_TRACE_FILE is not writable: ${file}`);
+  }
+  let warned = false;
+  const write = (record: RevealTrace) => {
     try {
-      appendFileSync(path, `${JSON.stringify(record)}\n`);
+      appendFileSync(file, `${JSON.stringify(record)}\n`);
     } catch {
-      /* Tracing is diagnostic only. */
+      if (!warned) console.warn(JSON.stringify({ event: "trace_failed", file }));
+      warned = true;
     }
   };
+  return Object.assign(write, { file });
 }

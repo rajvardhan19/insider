@@ -8,14 +8,12 @@ if (process.env.NODE_ENV === "production" && !process.env.PUBLIC_ORIGIN)
   throw new Error("PUBLIC_ORIGIN is required in production.");
 const narrationMode = parseNarrationMode(process.env.NARRATION_AB);
 const backend = selectBackend(process.env);
-const traceFile = process.env.NARRATION_TRACE_FILE;
+const trace = process.env.NARRATION_TRACE_FILE
+  ? jsonlTrace(process.env.NARRATION_TRACE_FILE)
+  : undefined;
 const server = createApp({
   origin: process.env.PUBLIC_ORIGIN,
-  rooms: {
-    narrator: createNarrator(),
-    narrationMode,
-    trace: traceFile ? jsonlTrace(traceFile) : undefined,
-  },
+  rooms: { narrator: createNarrator(), narrationMode, trace },
 });
 server.http.listen(port, process.env.HOST ?? "127.0.0.1", () => {
   console.info(
@@ -26,7 +24,8 @@ server.http.listen(port, process.env.HOST ?? "127.0.0.1", () => {
       aiProvider: backend.name,
       aiModel: backend.model,
       aiConfigured: backend.configured,
-      tracing: Boolean(traceFile),
+      // The resolved file, so a playtester can see where the trace goes.
+      tracing: trace?.file ?? false,
     }),
   );
 });
