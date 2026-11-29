@@ -30,7 +30,12 @@ import {
 } from "../game/engine.js";
 import { type GameState, GameError } from "../game/state.js";
 import { samples } from "../game/rng.js";
-import { decideGuess, decideTip, tellPlan } from "../bots/decisions.js";
+import {
+  botGuessDelay,
+  decideGuess,
+  decideTip,
+  tellPlan,
+} from "../bots/decisions.js";
 import { RULES } from "../game/rules.js";
 import { narrationFacts } from "../narration/facts.js";
 import {
@@ -760,7 +765,7 @@ export class RoomManager {
         g.botRng = next;
         later(
           g.phaseStartedAt +
-            (g.phaseEndsAt - g.phaseStartedAt) * (0.4 + r[0] * 0.35) -
+            botGuessDelay(g.phaseEndsAt - g.phaseStartedAt, room.solo, r[0]) -
             this.now(),
           () => {
             const current = room.game!;

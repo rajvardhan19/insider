@@ -18,6 +18,9 @@ export const RULES = {
   guessMs: 120000,
   revealMs: 8000,
   chatMs: 2000,
+  // Solo rooms: bots lock guesses 6–15 s into GUESS (design note 2026-11-28-student-to-tech).
+  soloBotGuessMinMs: 6000,
+  soloBotGuessMaxMs: 15000,
   tellShark: 0.75,
   tellPartner: 0.1,
   firstTell: 0.85,

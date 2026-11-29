@@ -15,7 +15,11 @@ import { Lobby } from "./screens/Lobby";
 import { Game, Watch } from "./screens/Game";
 import { Modal } from "./components/Common";
 
-import { COMMENTARY_LEVELS, type CommentaryLevel } from "@insider/shared";
+import {
+  COMMENTARY_LEVELS,
+  MAX_INSIDER_TURNS,
+  type CommentaryLevel,
+} from "@insider/shared";
 import { CaptionBar, ReactionSky } from "./components/Comedy";
 let audio: AudioContext | undefined;
 function unlockAudio() {
@@ -338,11 +342,11 @@ function App() {
           </div>
           <div className="tutorial-comedy">
             <p>
-              Rooms support 2–20 players. In the lobby, the host can choose 1–20
-              Insider turns per player or keep a Quick/Full preset. The
-              displayed round count updates with the roster, and everyone gets
-              equal turns. After the news deck is exhausted, it can appear
-              again.
+              Rooms support 2–20 players. In the lobby, the host can choose 1–
+              {MAX_INSIDER_TURNS} Insider turns per player or keep a Quick/Full
+              preset. The displayed round count updates with the roster, and
+              everyone gets equal turns. After the news deck is exhausted, it
+              can appear again.
             </p>
             <h3>The drama is cosmetic. The receipts are real.</h3>
             <p>

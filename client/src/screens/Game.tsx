@@ -34,6 +34,13 @@ import {
 } from "../components/Comedy";
 
 type GameProps = { view: PlayerView; connection: Connection; now: number };
+
+/** Avatar colour follows the player's seat, so it stays the same on every screen. */
+const seatIndex = (view: PlayerView, id: string) =>
+  Math.max(
+    0,
+    view.players.findIndex((p) => p.id === id),
+  );
 export function Game({ view, connection, now }: GameProps) {
   const [drawer, setDrawer] = useState(false),
     [chat, setChat] = useState(false),
@@ -611,14 +618,14 @@ function Scoreboard({
       <div className="scoreboard-list">
         {[...view.players]
           .sort((a, b) => b.coins - a.coins)
-          .map((p, i) => (
+          .map((p) => (
             <div className="score-entry" key={p.id}>
               <div className="spread">
                 <div className="inline">
                   <GameAvatar
                     view={view}
                     player={p}
-                    index={i}
+                    index={seatIndex(view, p.id)}
                     now={now}
                     small
                   />
@@ -738,7 +745,13 @@ function Final({ view, connection, now }: GameProps) {
                   ? "01"
                   : String(i + 1).padStart(2, "0")}
               </span>
-              <GameAvatar view={view} player={p} index={i} now={now} small />
+              <GameAvatar
+                view={view}
+                player={p}
+                index={seatIndex(view, p.id)}
+                now={now}
+                small
+              />
               <strong>
                 {p.name}
                 {p.id === view.me ? " (you)" : ""}

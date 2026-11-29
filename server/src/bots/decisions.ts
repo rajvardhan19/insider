@@ -195,3 +195,15 @@ export function tellPlan(
       : 1000 + r[1] * 3000;
   return { delay, line: botLines(bot, active)[Math.floor(r[2] * 10)] };
 }
+/**
+ * When a bot guesser locks in, in ms after GUESS opens. Solo rooms move fast
+ * (6–15 s); rooms with several humans keep 40–75% of the window for table talk.
+ * `r` is one draw from the bot RNG, so replays stay deterministic.
+ */
+export function botGuessDelay(windowMs: number, solo: boolean, r: number) {
+  if (solo)
+    return (
+      R.soloBotGuessMinMs + r * (R.soloBotGuessMaxMs - R.soloBotGuessMinMs)
+    );
+  return windowMs * (0.4 + r * 0.35);
+}
