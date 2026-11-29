@@ -4,11 +4,9 @@ A multiplayer game of tips, trust, and betrayal. Development follows [the full i
 
 Verified implementation commits are pushed to [`rajvardhan19/insider`](https://github.com/rajvardhan19/insider) on `main`, as authorized by the project owner.
 
-## Course documents (G1 Concept)
+## Course documents
 
-- [Initial Game Design Document](docs/gdd.md)
-- [Initial Configuration Document](docs/configuration.md) and its machine-readable form, [`agent-config.json`](agent-config.json)
-- [Initial Project Plan and Risk Register](docs/project-plan.md)
+The gate documents live at the repository root: the [GDD](../docs/gdd.md), the [Configuration Document](../docs/configuration.md) with [`agent-config.json`](../agent-config.json), the [tracker](../docs/tracker.md), and the [Playtest Log](../docs/playtest-log.md). See the [root README](../README.md) for where every item lives.
 
 ## Run locally
 
@@ -47,7 +45,7 @@ See [narration configuration and verification](docs/narration.md) for optional A
 
 See [local debugging and replay commands](docs/debugging.md) for forced scenarios and multi-room verification.
 
-See [deployment](docs/deployment.md), [the full release checklist](docs/release-checklist.md), and [actual playtest evidence](docs/playtest-log.md). Run `npm run check` before committing; it includes production artifact and server smoke checks.
+See [deployment](docs/deployment.md), [the full release checklist](docs/release-checklist.md), and [actual playtest evidence](../docs/playtest-log.md). Run `npm run check` before committing; it includes production artifact and server smoke checks.
 
 ## Ways to play
 
