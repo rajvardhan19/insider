@@ -478,6 +478,7 @@ function avatarColours(page: Page, rows: string) {
 
 test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   page,
+  browserName,
 }) => {
   test.setTimeout(20 * 60_000);
   mkdirSync(QA_DIR, { recursive: true });
@@ -514,6 +515,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
 
   // Home → solo → skip the tutorial.
   await page.goto("/");
+  const userAgent = await page.evaluate(() => navigator.userAgent);
   await expect(
     page.getByRole("button", { name: "Insider home" }),
   ).toBeVisible();
@@ -1024,6 +1026,8 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   const boundary = probe(frames, sentGuesses);
   const summary = {
     build,
+    browser: browserName,
+    userAgent,
     run: RUN,
     playerName: NAME,
     bots: fv.players.filter((p) => p.bot).map((p) => p.name),
