@@ -1,5 +1,5 @@
 import { createApp } from "./app.js";
-import { createNarrator } from "./narration/narrator.js";
+import { createNarrator, selectBackend } from "./narration/narrator.js";
 import { jsonlTrace, parseNarrationMode } from "./narration/trace.js";
 const port = Number(process.env.PORT ?? 3001);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -7,6 +7,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535)
 if (process.env.NODE_ENV === "production" && !process.env.PUBLIC_ORIGIN)
   throw new Error("PUBLIC_ORIGIN is required in production.");
 const narrationMode = parseNarrationMode(process.env.NARRATION_AB);
+const backend = selectBackend(process.env);
 const traceFile = process.env.NARRATION_TRACE_FILE;
 const server = createApp({
   origin: process.env.PUBLIC_ORIGIN,
@@ -22,7 +23,9 @@ server.http.listen(port, process.env.HOST ?? "127.0.0.1", () => {
       event: "listening",
       port,
       narrationMode,
-      aiConfigured: Boolean(process.env.OPENAI_API_KEY),
+      aiProvider: backend.name,
+      aiModel: backend.model,
+      aiConfigured: backend.configured,
       tracing: Boolean(traceFile),
     }),
   );

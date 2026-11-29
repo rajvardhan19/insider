@@ -765,7 +765,12 @@ export class RoomManager {
         g.botRng = next;
         later(
           g.phaseStartedAt +
-            botGuessDelay(g.phaseEndsAt - g.phaseStartedAt, room.solo, r[0]) -
+            botGuessDelay(
+              g.phaseEndsAt - g.phaseStartedAt,
+              // Student decision 2026-11-29: one human (solo or a created room) is fast.
+              g.players.filter((p) => !p.bot).length === 1,
+              r[0],
+            ) -
             this.now(),
           () => {
             const current = room.game!;
