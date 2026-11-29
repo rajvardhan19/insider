@@ -38,6 +38,11 @@ import {
   validNarration,
   type NarrationProvider,
 } from "../narration/narrator.js";
+import {
+  armFor,
+  type NarrationMode,
+  type RevealTrace,
+} from "../narration/trace.js";
 import { NARRATION_VISIBLE_MS } from "@insider/shared";
 import newsData from "../content/news.json";
 const newsPool = newsData as News[];
@@ -70,10 +75,16 @@ type Room = {
   narrationKey?: string;
   narrationCalls: number;
   narrationControllers: Set<AbortController>;
+  /** Traces for the reveal in progress, written when the reveal ends. */
+  pendingTraces: RevealTrace[];
 };
 type Binding = { code: string; playerId: string };
 export interface RoomOptions {
   narrator?: NarrationProvider;
+  /** Which source each reveal uses; see NarrationMode. Defaults to "ai". */
+  narrationMode?: NarrationMode;
+  /** Receives one record per reveal when it ends. Never names, chat, or text. */
+  trace?: (record: RevealTrace) => void;
   now?: () => number;
   hostGraceMs?: number;
   emptyGraceMs?: number;
@@ -235,6 +246,7 @@ export class RoomManager {
           lastChat: new Map(),
           narrationCalls: 0,
           narrationControllers: new Set(),
+          pendingTraces: [],
         };
         this.rooms.set(code, room);
       } else room = this.rooms.get(entry.code);
@@ -450,6 +462,13 @@ export class RoomManager {
         at: this.now(),
         round: room.game.round,
       });
+      const trace = room.pendingTraces.find(
+        (t) =>
+          t.kind === "round" &&
+          t.game === room.game!.id.slice(0, 8) &&
+          t.round === room.game!.round,
+      );
+      if (trace) trace.reactions[a.emoji]++;
       return { ok: true };
     }
     if (a.type === "leave") {
@@ -645,9 +664,16 @@ export class RoomManager {
     room.timers = [];
     room.scheduleKey = undefined;
   }
+  /** Writes the finished reveal's traces. Anything still pending was too late. */
+  private flushTraces(room: Room) {
+    const traces = room.pendingTraces;
+    room.pendingTraces = [];
+    for (const t of traces) this.options.trace?.(t);
+  }
   private advance(room: Room) {
     const g = room.game;
     if (!g || g.phase === "FINAL" || this.now() < g.phaseEndsAt) return;
+    if (g.phase === "REVEAL") this.flushTraces(room);
     room.game = expire(g, this.now(), newsPool);
     room.revision++;
     this.broadcast(room);
@@ -789,13 +815,38 @@ export class RoomManager {
     if (room.narrationKey === key) return;
     room.narrationKey = key;
     const provider = this.options.narrator ?? templateOnly;
+    const mode = this.options.narrationMode ?? "ai";
     const kinds =
       g.round === g.totalRounds
         ? (["round", "closing"] as const)
         : (["round"] as const);
+    this.flushTraces(room);
     for (const kind of kinds) {
+      const arm = armFor(mode, g.round, kind);
+      const trace: RevealTrace = {
+        v: 1,
+        at: new Date(this.now()).toISOString(),
+        game: g.id.slice(0, 8),
+        round: g.round,
+        totalRounds: g.totalRounds,
+        kind,
+        arm,
+        source: "template",
+        // Stays "late" unless the provider answers while the line can show.
+        outcome: arm === "template" ? "template_arm" : "late",
+        latencyMs: null,
+        reactions: { tomato: 0, laugh: 0, shark: 0 },
+        humans: g.players.filter((p) => !p.bot).length,
+        bots: g.players.filter((p) => p.bot).length,
+      };
+      room.pendingTraces.push(trace);
+      // The template arm keeps the template that the engine already wrote.
+      if (arm === "template") continue;
       // A persistent room cannot bypass its budget by replaying repeatedly.
-      if (room.narrationCalls >= 100) break;
+      if (room.narrationCalls >= 100) {
+        trace.outcome = "budget";
+        continue;
+      }
       room.narrationCalls++;
       const controller = new AbortController();
       room.narrationControllers.add(controller);
@@ -807,12 +858,22 @@ export class RoomManager {
         room.narrationControllers.delete(controller);
         continue;
       }
+      const started = performance.now();
       void Promise.resolve()
         .then(() =>
           provider.generate(narrationFacts(g, kind), controller.signal),
         )
         .then((text) => {
+          trace.latencyMs = Math.round(performance.now() - started);
           const current = room.game;
+          if (text === null) {
+            trace.outcome = "no_text";
+            return;
+          }
+          if (!validNarration(text, kind)) {
+            trace.outcome = "invalid";
+            return;
+          }
           if (
             controller.signal.aborted ||
             this.rooms.get(room.code) !== room ||
@@ -821,12 +882,13 @@ export class RoomManager {
             current.id !== g.id ||
             current.round !== g.round ||
             current.phase !== "REVEAL" ||
-            this.now() >= deadline ||
-            !validNarration(text, kind)
+            this.now() >= deadline
           )
             return;
           if (kind === "round") current.history.at(-1)!.narration = text;
           else current.closingReport = text;
+          trace.outcome = "shown";
+          trace.source = "ai";
           room.revision++;
           this.broadcast(room);
         })
@@ -848,6 +910,7 @@ export class RoomManager {
         for (const p of room.players)
           if (p.socketId) this.bindings.delete(p.socketId);
         this.clearTimers(room);
+        this.flushTraces(room);
         this.rooms.delete(room.code);
         continue;
       }

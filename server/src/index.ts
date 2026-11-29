@@ -1,16 +1,31 @@
 import { createApp } from "./app.js";
 import { createNarrator } from "./narration/narrator.js";
+import { jsonlTrace, parseNarrationMode } from "./narration/trace.js";
 const port = Number(process.env.PORT ?? 3001);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer from 1 to 65535.");
 if (process.env.NODE_ENV === "production" && !process.env.PUBLIC_ORIGIN)
   throw new Error("PUBLIC_ORIGIN is required in production.");
+const narrationMode = parseNarrationMode(process.env.NARRATION_AB);
+const traceFile = process.env.NARRATION_TRACE_FILE;
 const server = createApp({
   origin: process.env.PUBLIC_ORIGIN,
-  rooms: { narrator: createNarrator() },
+  rooms: {
+    narrator: createNarrator(),
+    narrationMode,
+    trace: traceFile ? jsonlTrace(traceFile) : undefined,
+  },
 });
 server.http.listen(port, process.env.HOST ?? "127.0.0.1", () => {
-  console.info(JSON.stringify({ event: "listening", port }));
+  console.info(
+    JSON.stringify({
+      event: "listening",
+      port,
+      narrationMode,
+      aiConfigured: Boolean(process.env.OPENAI_API_KEY),
+      tracing: Boolean(traceFile),
+    }),
+  );
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => {

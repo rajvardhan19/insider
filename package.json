@@ -21,7 +21,9 @@
     "check": "npm run typecheck && npm run lint && npm test && npm run build && npm run verify:bundle && npm run smoke:production",
     "debug:game": "tsx server/src/debug/localHarness.ts",
     "verify:bundle": "node scripts/verify-build.mjs",
-    "smoke:production": "node scripts/smoke-production.mjs"
+    "smoke:production": "node scripts/smoke-production.mjs",
+    "eval:narrator": "sh scripts/with-openai-key.sh tsx server/src/eval/liveNarrator.ts",
+    "playtest": "sh scripts/with-openai-key.sh env NARRATION_AB=alternate NARRATION_TRACE_FILE=\"$PWD/../docs/evals/playtest-trace.jsonl\" npm run dev"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
