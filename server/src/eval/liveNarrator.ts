@@ -41,6 +41,8 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "gpt-4.1-mini": { input: 0.4, output: 1.6 },
   "gemini-2.5-flash": { input: 0.3, output: 2.5 },
   "gemini-2.5-flash-lite": { input: 0.1, output: 0.4 },
+  // Preview model: assumed list price; confirm on the Vertex AI pricing page.
+  "gemini-3-flash-preview": { input: 0.5, output: 3.0 },
 };
 const backend = selectBackend(process.env);
 const PRICE = PRICES[backend.model] ?? { input: 0.3, output: 2.5 };

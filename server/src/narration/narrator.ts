@@ -164,10 +164,14 @@ function vertexBackend(env: NodeJS.ProcessEnv): Backend {
           contents: [{ role: "user", parts: [{ text: input }] }],
           generationConfig: {
             maxOutputTokens: maxTokens(kind),
-            // Thinking tokens would count against this small budget.
-            ...(/gemini-2\.5-flash/.test(model)
-              ? { thinkingConfig: { thinkingBudget: 0 } }
-              : {}),
+            // Thinking tokens count against this small budget: with default
+            // thinking, gemini-3-flash-preview spent all 120 tokens thinking
+            // and returned no text (MAX_TOKENS), measured 2026-11-29.
+            ...(/^gemini-3/.test(model)
+              ? { thinkingConfig: { thinkingLevel: "MINIMAL" } }
+              : /gemini-2\.5-flash/.test(model)
+                ? { thinkingConfig: { thinkingBudget: 0 } }
+                : {}),
           },
         }),
       },

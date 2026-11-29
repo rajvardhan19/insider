@@ -53,6 +53,19 @@ describe("Vertex AI (Gemini) backend", () => {
     expect(String(url) + init!.body).not.toContain("test-token");
   });
 
+  it("asks Gemini 3 for minimal thinking so the reply fits the token budget", () => {
+    const backend = selectBackend({
+      ...env,
+      GOOGLE_CLOUD_LOCATION: "global",
+      COURSE_MODEL: "gemini-3-flash-preview",
+    });
+    const { init } = backend.request("round", "{}");
+    expect(JSON.parse(init.body as string).generationConfig).toEqual({
+      maxOutputTokens: 120,
+      thinkingConfig: { thinkingLevel: "MINIMAL" },
+    });
+  });
+
   it("uses the global endpoint and omits the thinking setting for other models", () => {
     const backend = selectBackend({
       ...env,
