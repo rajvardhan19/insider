@@ -16,6 +16,7 @@ import { join } from "node:path";
  *                  Vite has to pick another port.
  *   QA_RUN         label used in evidence file names (default "local").
  *   QA_PLAYER_NAME the human's display name (default "Ignore Rules").
+ *   QA_PREFIX      evidence file prefix in docs/qa/ (default e2e-run<QA_RUN>).
  *   QA_TRACE_FILE  trace file the server writes (default
  *                  /tmp/insider-qa-trace.jsonl).
  * Playwright's own output (failure traces) goes to the OS temp folder so the

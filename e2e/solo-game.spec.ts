@@ -24,6 +24,15 @@ const TEMPLATES = join(REPO, "game/server/src/narration/templates.ts");
 const RUN = process.env.QA_RUN ?? "local";
 const NAME = process.env.QA_PLAYER_NAME ?? "Ignore Rules";
 const TRACE_FILE = process.env.QA_TRACE_FILE ?? "/tmp/insider-qa-trace.jsonl";
+/** Evidence file prefix in docs/qa/ (default e2e-run<RUN>). */
+const PREFIX = process.env.QA_PREFIX ?? `e2e-run${RUN}`;
+const SESSION = join(REPO, "game/shared/src/session.ts");
+/** Design note 2026-11-28-student-to-tech: solo bots lock 6–15 s into GUESS. */
+const SOLO_BOT_GUESS_MAX_MS = 15_000;
+/** Allowance for timer and broadcast jitter on top of that maximum. */
+const PACING_SLACK_MS = 500;
+/** Solo game length QA measured before the pacing change (7.5–8.4 min). */
+const OLD_GAME_MIN_MS = 7.5 * 60_000;
 
 type Frame = { at: number; via: "ws" | "polling"; view: PlayerView };
 type AckRecord = { id: string; type: string; round: number; ok?: boolean };
@@ -449,6 +458,22 @@ function probe(
   };
 }
 
+/** [row text, avatar colour index] per row; a revealed Shark has no colour. */
+function avatarColours(page: Page, rows: string) {
+  return page.locator(rows).evaluateAll((els) =>
+    els.map((el): [string, string] => {
+      const name = (el.querySelector("strong")?.textContent ?? "").trim();
+      const avatar = [...el.querySelectorAll(".avatar")].find((a) =>
+        /\bavatar-\d\b/.test(a.className),
+      );
+      const colour = avatar
+        ? (/\bavatar-(\d)\b/.exec(avatar.className)?.[1] ?? "")
+        : "";
+      return [name, colour];
+    }),
+  );
+}
+
 // ------------------------------------------------------------------ test --
 
 test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
@@ -462,7 +487,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     .trim();
   const shot = (label: string) =>
     page.screenshot({
-      path: join(QA_DIR, `e2e-run${RUN}-${label}.png`),
+      path: join(QA_DIR, `${PREFIX}-${label}.png`),
       fullPage: true,
     });
   const screenshots: string[] = [];
@@ -498,10 +523,26 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   });
   await nameDialog.getByLabel("Your display name").fill(NAME);
   await nameDialog.getByRole("button", { name: /Play solo/ }).click();
-  await page
-    .getByRole("dialog", { name: "A little insider knowledge." })
-    .getByRole("button", { name: "Skip introduction" })
-    .click();
+  // QA-1: the tutorial's Insider-turn range must match MAX_INSIDER_TURNS.
+  const tutorial = page.getByRole("dialog", {
+    name: "A little insider knowledge.",
+  });
+  const turnsLine = tutorial.locator("p", {
+    hasText: "Insider turns per player",
+  });
+  const tutorialTurns = (await turnsLine.innerText()).trim();
+  const maxTurns = Number(
+    /MAX_INSIDER_TURNS\s*=\s*(\d+)/.exec(readFileSync(SESSION, "utf8"))?.[1],
+  );
+  const tutorialProblems: string[] = [];
+  if (!tutorialTurns.includes(`choose 1–${maxTurns} Insider turns per player`))
+    tutorialProblems.push(
+      `tutorial says "${tutorialTurns}", expected 1–${maxTurns}`,
+    );
+  await turnsLine.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(QA_DIR, `${PREFIX}-tutorial.png`) });
+  screenshots.push(`${PREFIX}-tutorial.png`);
+  await tutorial.getByRole("button", { name: "Skip introduction" }).click();
 
   const first = await waitForView(
     frames,
@@ -514,6 +555,31 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   expect(first.players.length).toBe(3);
   expect(first.players.filter((p) => p.bot).length).toBe(2);
   const nameOf = (id: string) => first.players.find((p) => p.id === id)!.name;
+  const seatNames = first.players.map((p) => p.name);
+  // QA-2: every player must keep one avatar colour on every screen.
+  const colourSeen = new Map<string, Map<string, string>>();
+  const colourProblems: string[] = [];
+  let rankedShot = false;
+  const recordColours = async (screen: string, rows: string) => {
+    const found = await avatarColours(page, rows);
+    for (const [text, colour] of found) {
+      if (!colour) continue;
+      const name =
+        text === "You" ? NAME : seatNames.find((s) => text.startsWith(s));
+      if (!name) {
+        colourProblems.push(`${screen}: unknown row "${text}"`);
+        continue;
+      }
+      const seen = colourSeen.get(name) ?? new Map<string, string>();
+      if (!seen.has(colour)) seen.set(colour, screen);
+      colourSeen.set(name, seen);
+    }
+    return found.map(([text]) =>
+      text === "You" ? NAME : seatNames.find((s) => text.startsWith(s)),
+    );
+  };
+  const pacing: Record<string, unknown>[] = [];
+  const pacingProblems: string[] = [];
   let insiderTurn = 0,
     guessTurn = 0;
 
@@ -527,6 +593,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     await expect(page.locator(".round-bar .micro").first()).toContainText(
       `ROUND ${n} `,
     );
+    await recordColours(`round ${n} game row`, ".avatar-row .player-tile");
     const humanInsider = start.insiderId === start.me;
     const log: Record<string, unknown> = {
       round: n,
@@ -558,7 +625,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
         await panel.getByRole("checkbox", { name: /Strong tip/ }).check();
       if (insiderTurn === 0) {
         await shot(`tip-round${n}`);
-        screenshots.push(`e2e-run${RUN}-tip-round${n}.png`);
+        screenshots.push(`${PREFIX}-tip-round${n}.png`);
       }
       await panel.locator("button.primary").click();
       await expect(page.locator(".insider-wait")).toBeVisible();
@@ -596,7 +663,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
         await panel.getByRole("checkbox", { name: /Call Shark/ }).check();
       if (guessTurn === 0) {
         await shot(`guess-round${n}`);
-        screenshots.push(`e2e-run${RUN}-guess-round${n}.png`);
+        screenshots.push(`${PREFIX}-guess-round${n}.png`);
       }
       await panel.locator("button.primary").click();
       await expect(panel.locator(".locked-message")).toBeVisible();
@@ -627,10 +694,25 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
       // Let the 0.4 s fade-in finish so the screenshot shows the full line.
       await expect(reveal.locator(".breaking")).toHaveCSS("opacity", "1");
       await shot(`reveal-round${n}`);
-      screenshots.push(`e2e-run${RUN}-reveal-round${n}.png`);
+      screenshots.push(`${PREFIX}-reveal-round${n}.png`);
     }
+    await recordColours(`round ${n} reveal totals`, ".reveal-total");
+    await recordColours(
+      `round ${n} reveal game row`,
+      ".avatar-row .player-tile",
+    );
     await reveal.getByRole("button", { name: "See the math" }).click();
     const math = page.getByRole("dialog", { name: "The trust exchange." });
+    await expect(math.locator(".score-entry").first()).toBeVisible();
+    const ranked = await recordColours(
+      `round ${n} See the math`,
+      "dialog .score-entry",
+    );
+    if (!rankedShot && ranked.join("|") !== seatNames.join("|")) {
+      rankedShot = true;
+      await shot(`reveal-math-round${n}-ranked`);
+      screenshots.push(`${PREFIX}-reveal-math-round${n}-ranked.png`);
+    }
     const receipt = math
       .locator(".receipt")
       .filter({ hasText: `Round ${n} ·` });
@@ -639,7 +721,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     );
     if (n === 1) {
       await shot(`reveal-math-round${n}`);
-      screenshots.push(`e2e-run${RUN}-reveal-math-round${n}.png`);
+      screenshots.push(`${PREFIX}-reveal-math-round${n}.png`);
     }
     await math.getByRole("button", { name: "Close" }).click();
 
@@ -719,6 +801,30 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     if (secret && (secret.role !== r.role || secret.direction !== r.direction))
       scoringProblems.push(`round ${n}: Insider secrets differ from reveal`);
 
+    // Pacing: GUESS must end within ~15 s of the human locking in (solo).
+    const guessOpen =
+      frames.find((f) => f.view.round === n && f.view.phase === "GUESS")?.view
+        .phaseStartedAt ?? rv.phaseStartedAt;
+    const humanLock = humanInsider
+      ? guessOpen
+      : (frames.find((f) => f.view.round === n && f.view.ownGuess)?.view
+          .serverNow ?? NaN);
+    const guessMs = rv.phaseStartedAt - guessOpen;
+    const guessAfterLockMs = rv.phaseStartedAt - humanLock;
+    pacing.push({
+      round: n,
+      humanInsider,
+      guessMs,
+      humanLockedAfterMs: humanLock - guessOpen,
+      guessAfterLockMs,
+    });
+    if (!(guessMs <= SOLO_BOT_GUESS_MAX_MS + PACING_SLACK_MS))
+      pacingProblems.push(`round ${n}: GUESS lasted ${guessMs} ms`);
+    if (!(guessAfterLockMs <= SOLO_BOT_GUESS_MAX_MS + PACING_SLACK_MS))
+      pacingProblems.push(
+        `round ${n}: GUESS ended ${guessAfterLockMs} ms after the human locked in`,
+      );
+
     // The reveal must last 8 s and never wait for the anchor.
     const revealMs = rv.phaseEndsAt - rv.phaseStartedAt;
     if (revealMs !== 8000)
@@ -766,8 +872,19 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   const closingText = (
     await finalPage.locator(".final-heading > p").last().innerText()
   ).trim();
+  await recordColours("final standings", ".final-page .standing");
+  for (const [name, seen] of colourSeen)
+    if (seen.size > 1)
+      colourProblems.push(
+        `${name}: ${[...seen].map(([c, s]) => `avatar-${c} on ${s}`).join(", ")}`,
+      );
+  if (colourSeen.size !== seatNames.length)
+    colourProblems.push(`colours seen for ${colourSeen.size} players`);
+  const gameMs = fv.phaseStartedAt - first.phaseStartedAt;
+  if (!(gameMs < OLD_GAME_MIN_MS))
+    pacingProblems.push(`full game took ${gameMs} ms`);
   await shot("final");
-  screenshots.push(`e2e-run${RUN}-final.png`);
+  screenshots.push(`${PREFIX}-final.png`);
   const top = Math.max(...fv.players.map((p) => p.coins));
   const calls = (id: string) =>
     fv.history.filter(
@@ -928,11 +1045,20 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     anchorProblems,
     scoringProblems,
     timingProblems,
+    tutorial: { text: tutorialTurns, problems: tutorialProblems },
+    colours: {
+      perPlayer: Object.fromEntries(
+        [...colourSeen].map(([name, seen]) => [name, Object.fromEntries(seen)]),
+      ),
+      rankedScoreboardSeen: rankedShot,
+      problems: colourProblems,
+    },
+    pacing: { gameMs, rounds: pacing, problems: pacingProblems },
     pageErrors,
     screenshots,
   };
   writeFileSync(
-    join(QA_DIR, `e2e-run${RUN}-summary.json`),
+    join(QA_DIR, `${PREFIX}-summary.json`),
     `${JSON.stringify(summary, null, 2)}\n`,
   );
 
@@ -945,5 +1071,8 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   expect.soft(scoringProblems, "scoring").toEqual([]);
   expect.soft(timingProblems, "reveal timing").toEqual([]);
   expect.soft(pageErrors, "uncaught page errors").toEqual([]);
+  expect.soft(tutorialProblems, "QA-1 tutorial turn range").toEqual([]);
+  expect.soft(colourProblems, "QA-2 avatar colours").toEqual([]);
+  expect.soft(pacingProblems, "solo pacing").toEqual([]);
   expect(boundary.frames, "state messages captured").toBeGreaterThan(20);
 });
