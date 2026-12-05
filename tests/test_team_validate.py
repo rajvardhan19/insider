@@ -157,11 +157,11 @@ class ValidateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         fill_other(team)
         with_links(notes["art"], "Only [one](https://a.example/1).\n")
-        rep = validate.validate(team, date(2026, 12, 4))
+        rep = validate.validate(team, date(2026, 12, 16))
         self.assertEqual(rep.errors, [])
         w = [m for m in rep.warnings if "Why this agent" in m]
         self.assertEqual(len(w), 1, rep.warnings)
-        rep = validate.validate(team, date(2026, 12, 5))
+        rep = validate.validate(team, date(2026, 12, 17))
         e = [m for m in rep.errors if "Why this agent" in m]
         self.assertEqual(len(e), 1, rep.errors)
         self.assertEqual([m for m in rep.warnings if "Why this agent" in m], [])
@@ -171,7 +171,7 @@ class ValidateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         fill_other(team)
         with_links(notes["art"], "http://a.example/1 and https://a.example/2\n")
-        rep = validate.validate(team, date(2026, 12, 5))
+        rep = validate.validate(team, date(2026, 12, 17))
         self.assertEqual([m for m in rep.errors if "Why this agent" in m], [])
 
     def test_agent_without_origin_note(self):
@@ -182,7 +182,7 @@ class ValidateTest(unittest.TestCase):
         rep = validate.validate(team, date(2026, 11, 24))
         msg = [m for m in rep.warnings if "no origin note" in m]
         self.assertEqual(msg, ["roles/art.md: art has no origin note in handoffs/"])
-        rep = validate.validate(team, date(2026, 12, 5))
+        rep = validate.validate(team, date(2026, 12, 17))
         self.assertEqual(len([m for m in rep.errors if "no origin note" in m]), 1)
 
     def test_note_for_role_not_added(self):
@@ -203,7 +203,7 @@ class ValidateTest(unittest.TestCase):
         older = team / "handoffs" / "2026-11-20-student-to-art.md"
         older.write_text(notes["art"].read_text(encoding="utf-8").replace("2026-11-24", "2026-11-20")
                          .replace(LINKS, ""), encoding="utf-8")
-        rep = validate.validate(team, date(2026, 12, 5))
+        rep = validate.validate(team, date(2026, 12, 17))
         self.assertEqual([m for m in rep.errors if "Why this agent" in m], [])
         self.assertEqual(rep.origin_notes, 1)
 
@@ -227,7 +227,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_floor_error_at_g4(self):
         fill_other(self.team)
-        rep = self.run_v(date(2026, 12, 5))
+        rep = self.run_v(date(2026, 12, 17))
         self.only(rep, "errors", "floor: 2 agents and 0 origin notes; G4 needs 3 and 1")
         self.assertEqual([m for m in rep.warnings if m.startswith("floor")], [])
 
@@ -236,7 +236,7 @@ class ValidateTest(unittest.TestCase):
         self.edit("other-roles.md", "- art: \n", "")
         msg = "other-roles.md: art is not added and has no line here"
         self.only(self.run_v(), "warnings", msg)
-        rep = self.run_v(date(2026, 12, 5))
+        rep = self.run_v(date(2026, 12, 17))
         self.only(rep, "errors", msg)
         self.assertEqual([m for m in rep.warnings if msg in m], [])
 
@@ -244,7 +244,7 @@ class ValidateTest(unittest.TestCase):
         fill_other(self.team)
         with open(self.team / "other-roles.md", "a", encoding="utf-8") as f:
             f.write("- wizard: student\n")
-        for today in (date(2026, 11, 24), date(2026, 12, 5)):
+        for today in (date(2026, 11, 24), date(2026, 12, 17)):
             rep = self.run_v(today)
             self.only(rep, "warnings", "other-roles.md: 'wizard' is not a role id")
             self.assertEqual([m for m in rep.errors if "wizard" in m], [])
@@ -254,11 +254,11 @@ class ValidateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         fill_other(team)
         with_links(notes["design"])
-        self.assertEqual(validate.validate(team, date(2026, 12, 5)).agents, 3)
+        self.assertEqual(validate.validate(team, date(2026, 12, 17)).agents, 3)
         role = team / "roles" / "design.md"
         role.write_text(role.read_text(encoding="utf-8").replace('not_used: ""', 'not_used: "rules fit in tech"', 1),
                         encoding="utf-8")
-        rep = validate.validate(team, date(2026, 12, 5))
+        rep = validate.validate(team, date(2026, 12, 17))
         self.assertEqual(rep.agents, 2)
         self.only(rep, "errors", "floor: 2 agents and 1 origin notes; G4 needs 3 and 1")
 
@@ -273,7 +273,7 @@ class CliTest(unittest.TestCase):
         done = subprocess.run(cmd, cwd=str(team.parent), capture_output=True, text=True, env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(done.stdout.splitlines()[-1], "agents=2 origin_notes=0")
-        cmd[-1] = "2026-12-05"
+        cmd[-1] = "2026-12-17"
         done = subprocess.run(cmd, cwd=str(team.parent), capture_output=True, text=True, env=env)
         self.assertEqual(done.returncode, 1)
         self.assertIn("floor:", done.stdout)

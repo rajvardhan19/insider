@@ -30,8 +30,8 @@ TOOLS = {
 STARTS = {
     "ideation": "2026-11-09", "G1": "2026-11-15", "prototype": "2026-11-17",
     "G2": "2026-11-28", "planning": "2026-11-29", "G3": "2026-11-30",
-    "production": "2026-12-01", "G4": "2026-12-05", "release": "2026-12-08",
-    "G5": "2026-12-14",
+    "production": "2026-12-01", "G4": "2026-12-14", "release": "2026-12-15",
+    "G5": "2026-12-18",
 }
 PLACEHOLDER = "## Instructions\nWrite this role's instructions here.\n"
 
@@ -70,7 +70,7 @@ def main(path):
     (DEFAULTS / "roles").mkdir(parents=True, exist_ok=True)
 
     cols = {"columns": columns, "starts": STARTS,
-            "dates": {"default_warning": "2026-11-30", "strict": "2026-12-05"}}
+            "dates": {"default_warning": "2026-11-30", "strict": "2026-12-17"}}
     (DEFAULTS / "columns.json").write_text(json.dumps(cols, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     people = {k: master["roles"][k] for k in ("student", "instructor")}
     (DEFAULTS / "people.json").write_text(json.dumps(people, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

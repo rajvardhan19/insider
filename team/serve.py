@@ -70,8 +70,11 @@ def merge_role(old_text, sent_text, rid):
     return "\n".join(["---"] + head + lines[end:])
 
 
-def make_handler(root, port=8765):
-    """Return handle(method, path, body, headers) -> (status, content type, bytes)."""
+def make_handler(root, port=8765, today=None):
+    """Return handle(method, path, body, headers) -> (status, content type, bytes).
+
+    Saves render as of today, or as of the real date when today is None.
+    """
     root = Path(root).resolve()
     team = team_dir(root)
 
@@ -96,7 +99,7 @@ def make_handler(root, port=8765):
             return _json(422, {"errors": [f"roles/{rid}.md: {e}"]})
         target.write_bytes(merged.encode("utf-8"))
         try:
-            render.render(root, date.today())
+            render.render(root, today or date.today())
         except render.RenderRefused as e:
             target.write_bytes(old)
             return _json(422, {"errors": e.errors})
@@ -186,7 +189,7 @@ def serve(root, port=8765, today=None):
                 print(line)
             print("Fix the errors above, then run python -m team serve again.")
             return 1
-    handle = make_handler(root, port)
+    handle = make_handler(root, port, today)
     try:
         server = HTTPServer((HOST, port), handler_class(handle))
     except OSError as e:

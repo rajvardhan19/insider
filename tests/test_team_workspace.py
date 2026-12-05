@@ -121,7 +121,10 @@ class WorkspaceTest(unittest.TestCase):
     def test_column_for_boundaries(self):
         self.assertEqual(workspace.column_for(date(2026, 11, 28)), "G2")
         self.assertEqual(workspace.column_for(date(2026, 11, 27)), "prototype")
-        self.assertEqual(workspace.column_for(date(2026, 12, 14)), "G5")
+        self.assertEqual(workspace.column_for(date(2026, 12, 13)), "production")
+        self.assertEqual(workspace.column_for(date(2026, 12, 14)), "G4")
+        self.assertEqual(workspace.column_for(date(2026, 12, 15)), "release")
+        self.assertEqual(workspace.column_for(date(2026, 12, 18)), "G5")
         self.assertEqual(workspace.column_for(date(2026, 10, 1)), "ideation")
 
 
