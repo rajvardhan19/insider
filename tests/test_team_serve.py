@@ -3,7 +3,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from team import render, serve, workspace
 from tests.test_team_validate import fill_other, make_team
@@ -11,6 +13,9 @@ from tests.test_team_validate import fill_other, make_team
 HOST = "127.0.0.1:8765"
 H = {"Host": HOST}
 REPO = Path(__file__).resolve().parent.parent
+# The sample team is below the G4 floor, so every save in these tests renders
+# as of a fixed date before the strict date in team/defaults/columns.json.
+TODAY = date(2026, 11, 24)
 
 
 class ServeTests(unittest.TestCase):
@@ -20,7 +25,7 @@ class ServeTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         fill_other(self.team)
         self.role = self.team / "roles" / "tech.md"
-        self.handle = serve.make_handler(self.root)
+        self.handle = serve.make_handler(self.root, today=TODAY)
 
     def put(self, path, body):
         return self.handle("PUT", path, body, {"Host": HOST, "Content-Length": str(len(body))})
@@ -119,6 +124,26 @@ class ServeTests(unittest.TestCase):
         status, _, _ = self.handle("PUT", "/api/roles/tech", body, {"Host": HOST, "Origin": "http://localhost:8765"})
         self.assertEqual(status, 200)
 
+    def test_save_uses_the_given_date_not_the_clock(self):
+        # Regression: saves once read date.today(), so these tests failed in CI
+        # on the strict date. A clock after the strict date must not matter.
+        class Later(date):
+            @classmethod
+            def today(cls):
+                return cls(2027, 1, 1)
+        text = self.role.read_text(encoding="utf-8").replace("Flag the technical risk in each concept.", "Flag risk early.", 1)
+        with mock.patch("team.serve.date", Later):
+            status, _, out = self.put("/api/roles/tech", text.encode("utf-8"))
+        self.assertEqual(status, 200, out)
+
+    def test_save_after_strict_date_refuses_short_team(self):
+        handle = serve.make_handler(self.root, today=date(2027, 1, 1))
+        before = self.role.read_bytes()
+        text = before.decode("utf-8").replace("Flag the technical risk in each concept.", "Flag risk early.", 1).encode("utf-8")
+        status, _, out = handle("PUT", "/api/roles/tech", text, {"Host": HOST, "Content-Length": str(len(text))})
+        self.assertEqual(status, 422, out)
+        self.assertEqual(self.role.read_bytes(), before)
+
     def test_symlinked_role_refused(self):
         other = self.root / "elsewhere.md"
         other.write_bytes(b"keep")
@@ -147,18 +172,17 @@ class ServeStartTests(unittest.TestCase):
         fill_other(self.team)
 
     def test_request_timeout(self):
-        cls = serve.handler_class(serve.make_handler(self.root))
+        cls = serve.handler_class(serve.make_handler(self.root, today=TODAY))
         self.assertEqual(cls.timeout, 15)
 
     def test_busy_port_one_line_and_renders_first(self):
         import io
         from contextlib import redirect_stdout
-        from unittest import mock
         self.assertFalse((self.team / "team.json").exists())
         out = io.StringIO()
         with mock.patch("team.serve.HTTPServer", side_effect=OSError(48, "Address already in use")), \
                 redirect_stdout(out):
-            code = serve.serve(self.root, 8765)
+            code = serve.serve(self.root, 8765, TODAY)
         self.assertEqual(code, 1)
         self.assertTrue((self.team / "team.json").is_file())
         lines = [ln for ln in out.getvalue().splitlines() if "8765" in ln]

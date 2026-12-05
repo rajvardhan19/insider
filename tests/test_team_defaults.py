@@ -68,9 +68,9 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(data["starts"], {
             "ideation": "2026-11-09", "G1": "2026-11-15", "prototype": "2026-11-17",
             "G2": "2026-11-28", "planning": "2026-11-29", "G3": "2026-11-30",
-            "production": "2026-12-01", "G4": "2026-12-05", "release": "2026-12-08",
-            "G5": "2026-12-14"})
-        self.assertEqual(data["dates"], {"default_warning": "2026-11-30", "strict": "2026-12-05"})
+            "production": "2026-12-01", "G4": "2026-12-14", "release": "2026-12-15",
+            "G5": "2026-12-18"})
+        self.assertEqual(data["dates"], {"default_warning": "2026-11-30", "strict": "2026-12-17"})
 
     def test_qa_permissions(self):
         meta, _ = load_roles()["qa"]

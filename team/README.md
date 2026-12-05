@@ -4,9 +4,9 @@ You start with two agents from the midterm: Tech Lead (the implementation agent)
 
 **G2/G3 (recording Saturday, November 28):** tailor both starters to your game, and pass one handoff between two agents with your decision recorded on it.
 
-**G4 (recording Saturday, December 5):** direct at least three production agents, at least one of them added with an origin note; run at least one chain of three roles (two handoffs, each with your decision); and revise at least one agent because a handoff exposed a weakness. Your in-game agent is separate.
+**G4 (recording Monday, December 14, 11:59 p.m.):** direct at least three production agents, at least one of them added with an origin note; run at least one chain of three roles (two handoffs, each with your decision); and revise at least one agent because a handoff exposed a weakness. Your in-game agent is separate.
 
-Missing origin-note details, a role with neither a role file nor a line in `other-roles.md`, and a short floor appear as warnings until 2026-12-05 and as errors from then. Your team lives in `agent-team/` at the root of your repository.
+Missing origin-note details, a role with neither a role file nor a line in `other-roles.md`, and a short floor appear as warnings through 2026-12-16 and as errors from 2026-12-17, after the G4 recording deadline. CI counts days in UTC, so the errors begin at 7 p.m. New York time on December 16. Your team lives in `agent-team/` at the root of your repository.
 
 ## Commands
 
