@@ -237,6 +237,35 @@ function limit(
   return value;
 }
 
+/**
+ * NARRATION_FAULT forces the fallback on purpose, for demonstrations and
+ * release checks. "timeout" holds every request until the 2.5 s limit cuts it
+ * off; "unavailable" answers every request at once with HTTP 503. No request
+ * leaves the server in either case, so a forced fault needs no key and costs
+ * nothing. Unset (the default) means no fault.
+ */
+export type NarrationFault = "timeout" | "unavailable";
+export function parseNarrationFault(
+  value: string | undefined,
+): NarrationFault | undefined {
+  const fault = value?.trim().toLowerCase();
+  if (!fault) return undefined;
+  if (fault === "timeout" || fault === "unavailable") return fault;
+  throw new Error("NARRATION_FAULT must be timeout or unavailable.");
+}
+function faultTransport(fault: NarrationFault): typeof fetch {
+  return (_url, init) =>
+    fault === "unavailable"
+      ? Promise.resolve(new Response("unavailable", { status: 503 }))
+      : new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            { once: true },
+          );
+        });
+}
+
 /** One instance per server: admission budgets are shared by every room. */
 export function createNarrator(
   env: NodeJS.ProcessEnv = process.env,
@@ -245,13 +274,17 @@ export function createNarrator(
   const maxCalls = limit(env, "AI_MAX_CALLS", 500, 100000),
     maxConcurrent = limit(env, "AI_MAX_CONCURRENT", 3, 20);
   const backend = selectBackend(env);
+  const fault = parseNarrationFault(env.NARRATION_FAULT);
+  // A forced fault runs the whole request path without contacting a provider.
+  const send = fault ? faultTransport(fault) : transport;
+  const configured = backend.configured || fault !== undefined;
   let calls = 0,
     active = 0;
   return {
     async generate(request, parentSignal) {
       const input = JSON.stringify(request.facts);
       if (
-        !backend.configured ||
+        !configured ||
         parentSignal.aborted ||
         input.length > 12000 ||
         calls >= maxCalls ||
@@ -274,7 +307,7 @@ export function createNarrator(
       const work = async () => {
         try {
           const { url, init } = backend.request(request.kind, input);
-          const response = await transport(url, {
+          const response = await send(url, {
             ...init,
             signal: controller.signal,
           });
