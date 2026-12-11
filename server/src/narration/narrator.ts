@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  parseServiceAccount,
+  sharedServiceAccountTokens,
+} from "./googleAuth.js";
 
 export interface NarrationRequest {
   kind: "round" | "closing";
@@ -73,6 +77,10 @@ export interface Backend {
   name: "openai" | "vertex";
   model: string;
   configured: boolean;
+  /** How the backend authenticates; never the credential itself. */
+  auth: "api_key" | "access_token" | "service_account" | "none";
+  /** False while a renewable credential has no valid token yet. */
+  ready?: () => boolean;
   request(
     kind: NarrationRequest["kind"],
     input: string,
@@ -97,6 +105,7 @@ function openaiBackend(env: NodeJS.ProcessEnv): Backend {
     name: "openai",
     model,
     configured: Boolean(env.OPENAI_API_KEY),
+    auth: env.OPENAI_API_KEY ? "api_key" : "none",
     request: (kind, input) => ({
       url: "https://api.openai.com/v1/responses",
       init: {
@@ -158,14 +167,29 @@ const MODEL_ID = /^[A-Za-z0-9._-]{1,80}$/;
 /**
  * Google Vertex AI (Gemini), the course-funded provider. Reads the course's
  * own settings (GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, COURSE_MODEL) and
- * a short-lived VERTEX_ACCESS_TOKEN that scripts/with-vertex-token.sh obtains.
+ * either a short-lived VERTEX_ACCESS_TOKEN that scripts/with-vertex-token.sh
+ * obtains (local playtests and evaluations), or, on the deployed server, a
+ * service-account key in GOOGLE_SERVICE_ACCOUNT_JSON whose tokens renew
+ * themselves (googleAuth.ts).
  */
-function vertexBackend(env: NodeJS.ProcessEnv): Backend {
+function vertexBackend(
+  env: NodeJS.ProcessEnv,
+  transport: typeof fetch,
+): Backend {
   const project = env.GOOGLE_CLOUD_PROJECT ?? "",
     location = env.GOOGLE_CLOUD_LOCATION ?? "",
     model = env.COURSE_MODEL ?? "gemini-2.5-flash";
+  const account = env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()
+    ? parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT_JSON)
+    : undefined;
+  let tokens: ReturnType<typeof sharedServiceAccountTokens> | undefined;
+  // Started on first use, so building a backend never touches the network.
+  const token = () =>
+    account
+      ? (tokens ??= sharedServiceAccountTokens(account, transport)).current()
+      : env.VERTEX_ACCESS_TOKEN;
   const configured =
-    Boolean(env.VERTEX_ACCESS_TOKEN) &&
+    (Boolean(account) || Boolean(env.VERTEX_ACCESS_TOKEN)) &&
     PROJECT_ID.test(project) &&
     LOCATION.test(location) &&
     MODEL_ID.test(model);
@@ -177,12 +201,18 @@ function vertexBackend(env: NodeJS.ProcessEnv): Backend {
     name: "vertex",
     model,
     configured,
+    auth: account
+      ? "service_account"
+      : env.VERTEX_ACCESS_TOKEN
+        ? "access_token"
+        : "none",
+    ready: () => Boolean(token()),
     request: (kind, input) => ({
       url: `https://${host}/v1/projects/${project}/locations/${location}/publishers/google/models/${model}:generateContent`,
       init: {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${env.VERTEX_ACCESS_TOKEN}`,
+          Authorization: `Bearer ${token() ?? ""}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -218,10 +248,13 @@ function vertexBackend(env: NodeJS.ProcessEnv): Backend {
   };
 }
 
-export function selectBackend(env: NodeJS.ProcessEnv = process.env): Backend {
+export function selectBackend(
+  env: NodeJS.ProcessEnv = process.env,
+  transport: typeof fetch = fetch,
+): Backend {
   const name = (env.NARRATION_PROVIDER ?? "openai").trim().toLowerCase();
   if (name === "openai") return openaiBackend(env);
-  if (name === "vertex") return vertexBackend(env);
+  if (name === "vertex") return vertexBackend(env, transport);
   throw new Error("NARRATION_PROVIDER must be openai or vertex.");
 }
 
@@ -273,10 +306,10 @@ export function createNarrator(
 ): NarrationProvider {
   const maxCalls = limit(env, "AI_MAX_CALLS", 500, 100000),
     maxConcurrent = limit(env, "AI_MAX_CONCURRENT", 3, 20);
-  const backend = selectBackend(env);
   const fault = parseNarrationFault(env.NARRATION_FAULT);
   // A forced fault runs the whole request path without contacting a provider.
   const send = fault ? faultTransport(fault) : transport;
+  const backend = selectBackend(env, send);
   const configured = backend.configured || fault !== undefined;
   let calls = 0,
     active = 0;
@@ -285,6 +318,7 @@ export function createNarrator(
       const input = JSON.stringify(request.facts);
       if (
         !configured ||
+        (!fault && backend.ready && !backend.ready()) ||
         parentSignal.aborted ||
         input.length > 12000 ||
         calls >= maxCalls ||

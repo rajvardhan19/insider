@@ -13,6 +13,8 @@ if (process.env.NODE_ENV === "production" && !process.env.PUBLIC_ORIGIN)
 const narrationMode = parseNarrationMode(process.env.NARRATION_AB);
 const backend = selectBackend(process.env);
 const narrationFault = parseNarrationFault(process.env.NARRATION_FAULT);
+// Start a service-account token renewal now, so the first reveal can use it.
+backend.ready?.();
 const trace = process.env.NARRATION_TRACE_FILE
   ? jsonlTrace(process.env.NARRATION_TRACE_FILE)
   : undefined;
@@ -29,6 +31,7 @@ server.http.listen(port, process.env.HOST ?? "127.0.0.1", () => {
       aiProvider: backend.name,
       aiModel: backend.model,
       aiConfigured: backend.configured,
+      aiAuth: backend.auth,
       // Set only when the fallback is forced on purpose (NARRATION_FAULT).
       aiFault: narrationFault ?? false,
       // The resolved file, so a playtester can see where the trace goes.
