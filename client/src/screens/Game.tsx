@@ -25,6 +25,12 @@ import {
 import { Modal, Sparkline, number, signed } from "../components/Common";
 import { save, type Connection } from "../net/connection";
 import { secondsRemaining } from "../net/clock";
+import {
+  markRolesCardShown,
+  ROLES_CARD,
+  rolesCardDue,
+  rolesCardShown,
+} from "../onboarding";
 
 import {
   Credit,
@@ -44,7 +50,14 @@ const seatIndex = (view: PlayerView, id: string) =>
 export function Game({ view, connection, now }: GameProps) {
   const [drawer, setDrawer] = useState(false),
     [chat, setChat] = useState(false),
-    [noteDismissed, setNoteDismissed] = useState(false);
+    [noteDismissed, setNoteDismissed] = useState(false),
+    [rolesCard, setRolesCard] = useState(false);
+  useEffect(() => {
+    if (rolesCardDue(view, rolesCardShown())) {
+      markRolesCardShown();
+      setRolesCard(true);
+    }
+  }, [view]);
   const me = view.players.find((p) => p.id === view.me)!,
     insider = view.players.find((p) => p.id === view.insiderId)!,
     isInsider = view.me === view.insiderId;
@@ -223,6 +236,21 @@ export function Game({ view, connection, now }: GameProps) {
           <MessageCircle size={16} /> Quick-chat
         </button>
       </div>
+      {rolesCard && (
+        <Modal title={ROLES_CARD.title} onClose={() => setRolesCard(false)}>
+          <div className="roles-card">
+            <p>{ROLES_CARD.roles}</p>
+            <p>{ROLES_CARD.stakes}</p>
+            <p className="note">{ROLES_CARD.timer}</p>
+            <button
+              className="primary full"
+              onClick={() => setRolesCard(false)}
+            >
+              {ROLES_CARD.button}
+            </button>
+          </div>
+        </Modal>
+      )}
       {view.analystNote && !noteDismissed && (
         <div className="analyst-note" role="status">
           <strong>Analyst note</strong>
