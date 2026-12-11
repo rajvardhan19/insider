@@ -76,8 +76,8 @@
     ],
     "fooled": [
       "{name} fooled {count} {people}!",
-      "{count} investors bought {name}’s plot twist.",
-      "{name} sold {count} very expensive surprises."
+      "{count} {investors} bought {name}’s plot twist.",
+      "{name} sold {count} very expensive {surprises}."
     ],
     "partner": [
       "{name} brought useful information. Unsettling.",

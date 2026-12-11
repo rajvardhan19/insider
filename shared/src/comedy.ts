@@ -6,6 +6,12 @@ export function creditRating(trust: number) {
     data.ratings.find((rating) => trust >= rating.min)?.label ?? "Known Fraud"
   );
 }
+/** Nouns that follow {count} in microcopy, as [one, many]. */
+const COUNTED: Record<string, [string, string]> = {
+  people: ["person", "people"],
+  investors: ["investor", "investors"],
+  surprises: ["surprise", "surprises"],
+};
 export function copy(
   spot: keyof typeof data.microcopy,
   seed = 0,
@@ -16,10 +22,8 @@ export function copy(
     /\{(\w+)\}/g,
     (_, key: string) =>
       String(
-        key === "people"
-          ? slots.count === 1
-            ? "person"
-            : "people"
+        key in COUNTED
+          ? COUNTED[key][slots.count === 1 ? 0 : 1]
           : (slots[key] ?? ""),
       ),
   );
