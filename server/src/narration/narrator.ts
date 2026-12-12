@@ -56,8 +56,10 @@ export function contradictsFacts(text: string, request: NarrationRequest) {
   if (!facts.insider || !facts.role) return false;
   const name = escapeRe(facts.insider);
   const wrong = facts.role === "PARTNER" ? "shark" : "partner";
+  // "Maya ... shark", or "shark Maya" with a comma or dash between, as in
+  // "the truthful Shark, Print key" (run 7, Dec 12).
   const wrongRole = new RegExp(
-    `(${name}[^.!?]{0,45}\\b${wrong}\\b)|(\\b${wrong}\\s+${name})`,
+    `(${name}[^.!?]{0,45}\\b${wrong}\\b)|(\\b${wrong}[\\s,:;\u2013\u2014-]+${name})`,
     "i",
   );
   const claimsSitOut =

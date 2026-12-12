@@ -5,7 +5,8 @@ import {
   type NarrationRequest,
 } from "../src/narration/narrator.js";
 
-// Lines below are real model outputs from docs/evals/narrator-live-2026-11-29-*.md.
+// Lines below are real model outputs from docs/evals/narrator-live-2026-11-29-*.md
+// and narrator-live-2026-12-12-1612.md (run 7).
 const round = (
   insider: string,
   role: "PARTNER" | "SHARK",
@@ -40,6 +41,11 @@ describe("fact guard (fallback F4)", () => {
       round("Lucy", "SHARK"),
     ],
     [
+      "a Partner named after a comma (run 7, Dec 12 16:12, ADV5)",
+      "Moon Cheese Co. rocketed upward as Lucy took a bite of the profits! Sam correctly guessed the direction but took a hefty bite of debt by calling out the truthful Shark, Print key. That is one expensive nibble!",
+      round("Print key", "PARTNER"),
+    ],
+    [
       "an invented sit-out (run 14:27, A1)",
       "Dev took a big tumble chasing a shark, but hey, sitting out is never a wrong guess.",
       round("Maya", "PARTNER"),
@@ -58,6 +64,11 @@ describe("fact guard (fallback F4)", () => {
       "a truthful Shark (run 14:27, A4)",
       "Surprisingly, Dev was a truthful Shark all along, even if it cost some coins to prove it!",
       round("Dev", "SHARK"),
+    ],
+    [
+      "a wrong Shark call on a Partner (run 7, Dec 12 16:12, A1)",
+      "Moon Cheese Co. stock just crumbled! While Leo and Priya cashed in on Maya’s honest tip, Dev took a rocky tumble by calling for a shark that never bit. Better luck next time, big spender!",
+      round("Maya", "PARTNER"),
     ],
     [
       "a real sit-out (run 14:30, A2)",

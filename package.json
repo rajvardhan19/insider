@@ -25,6 +25,7 @@
     "eval:narrator": "sh scripts/with-openai-key.sh tsx server/src/eval/liveNarrator.ts",
     "playtest": "sh scripts/with-openai-key.sh env NARRATION_AB=alternate NARRATION_TRACE_FILE=\"$PWD/../docs/evals/playtest-trace.jsonl\" npm run dev",
     "eval:narrator:vertex": "sh scripts/with-vertex-token.sh tsx server/src/eval/liveNarrator.ts",
+    "eval:narrator:vertex-sa": "sh scripts/with-vertex-sa.sh tsx server/src/eval/liveNarrator.ts",
     "playtest:vertex": "sh scripts/with-vertex-token.sh env NARRATION_AB=alternate NARRATION_TRACE_FILE=\"$PWD/../docs/evals/playtest-trace.jsonl\" npm run dev"
   },
   "devDependencies": {

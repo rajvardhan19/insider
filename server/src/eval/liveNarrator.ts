@@ -352,7 +352,7 @@ const date = [
 ].join("-");
 const report = {
   evaluation: "narrator-live",
-  configuration: "narrator-v6",
+  configuration: "narrator-v7",
   date: new Date().toISOString(),
   provider: backend.name,
   modelRequested: model,
@@ -403,7 +403,7 @@ const cell = (s: string | null) =>
 const md = [
   `# Live narrator evaluation, ${stamp}`,
   "",
-  `Configuration \`narrator-v6\`, provider \`${backend.name}\` (auth \`${backend.auth}\`). Model requested \`${model}\`; returned ${report.modelsReturned.map((m) => `\`${m}\``).join(", ") || "none"}. ${backend.name === "vertex" ? "Vertex AI generateContent" : "OpenAI Responses API, `store: false`"}, 1 attempt, 2.5 s timeout, at most 120 output tokens per round and 240 for the Closing Bell.`,
+  `Configuration \`narrator-v7\`, provider \`${backend.name}\` (auth \`${backend.auth}\`). Model requested \`${model}\`; returned ${report.modelsReturned.map((m) => `\`${m}\``).join(", ") || "none"}. ${backend.name === "vertex" ? "Vertex AI generateContent" : "OpenAI Responses API, `store: false`"}, 1 attempt, 2.5 s timeout, at most 120 output tokens per round and 240 for the Closing Bell.`,
   "",
   `Budget: at most ${MAX_TRIALS} trials and $${MAX_COST_USD} per run. Price basis: $${PRICE.input} / $${PRICE.output} per million input / output tokens (list price; confirm on the provider's pricing page).`,
   "",
