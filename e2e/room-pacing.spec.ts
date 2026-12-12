@@ -200,6 +200,14 @@ async function guess(p: Player, round: number, waitMs = 0, shot?: string) {
     await p.page.screenshot({ path: join(QA_DIR, shot), fullPage: true });
 }
 
+/** T8: in a fresh browser the roles card covers round 1 until "Got it". */
+async function dismissRolesCard(p: Player) {
+  const card = p.page.getByRole("dialog", { name: "Partner or Shark?" });
+  await expect(card, "roles card in round 1").toBeVisible({ timeout: 10_000 });
+  await card.getByRole("button", { name: "Got it" }).click();
+  await expect(card).toBeHidden();
+}
+
 async function play(p: Player, round: number, waitMs = 0, shot?: string) {
   const v = await waitForView(
     p.frames,
@@ -207,6 +215,8 @@ async function play(p: Player, round: number, waitMs = 0, shot?: string) {
     150_000,
     `round ${round} never opened`,
   );
+  // Each test's contexts are fresh, and round 1 is their first.
+  if (round === 1) await dismissRolesCard(p);
   if (v.insiderId === v.me) await tip(p, round);
   else await guess(p, round, waitMs, shot);
   return v.insiderId === v.me;
@@ -480,7 +490,17 @@ test("watch room (no human players): bots keep 40–75% of the window", async ({
   const problems = Object.entries(t.botLockShareOfWindow)
     .filter(([, s]) => s < SLOW_MIN - SLOW_SLACK || s > SLOW_MAX + SLOW_SLACK)
     .map(([name, s]) => `${name} locked at ${s} of the window`);
-  save(`${PREFIX}-watch.json`, { build: build(), rounds: [t], problems });
+  // T8: a spectator never gets the roles card.
+  const rolesCards = await watcher.page
+    .getByRole("dialog", { name: "Partner or Shark?" })
+    .count();
+  save(`${PREFIX}-watch.json`, {
+    build: build(),
+    rounds: [t],
+    rolesCardsOpenAtReveal: rolesCards,
+    problems,
+  });
   await watcher.context.close();
   expect(problems, "watch-mode pacing").toEqual([]);
+  expect(rolesCards, "no roles card in watch mode").toBe(0);
 });

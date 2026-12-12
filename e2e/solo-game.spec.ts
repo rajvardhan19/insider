@@ -3,6 +3,11 @@
  * then check the reveal trace file and the knowledge boundary of every
  * "state" message the browser received. See e2e/playwright.config.ts for how
  * to start the game and run this file.
+ *
+ * In a fresh browser the roles card (T8) opens in round 1; the test dismisses
+ * it with "Got it" and checks that it opened exactly once.
+ * QA_AB and QA_FAULT tell the trace check how the server was started
+ * (NARRATION_AB, default "alternate"; NARRATION_FAULT, default unset).
  */
 import { test, expect, type Page } from "@playwright/test";
 import type {
@@ -33,6 +38,25 @@ const SOLO_BOT_GUESS_MAX_MS = 15_000;
 const PACING_SLACK_MS = 500;
 /** Solo game length QA measured before the pacing change (7.5–8.4 min). */
 const OLD_GAME_MIN_MS = 7.5 * 60_000;
+/**
+ * The server's NARRATION_AB ("alternate" by default, as before) and
+ * NARRATION_FAULT ("timeout" or "unavailable"; unset by default). They decide
+ * which trace records the run must produce.
+ */
+const AB = process.env.QA_AB ?? "alternate";
+const FAULT = process.env.QA_FAULT ?? "";
+const armOf = (round: number) =>
+  AB === "template"
+    ? "template"
+    : AB === "alternate" && round % 2 === 0
+      ? "template"
+      : "ai";
+/** NARRATION_FAULT=timeout: the narrator's 2.5 s limit, plus scheduling slack. */
+const FAULT_TIMEOUT_MS: [number, number] = [2450, 2900];
+/** NARRATION_FAULT=unavailable answers at once. */
+const FAULT_UNAVAILABLE_MAX_MS = 500;
+/** Roles card (T8, design note 2026-12-10-design-to-tech.md). */
+const ROLES_CARD_TITLE = "Partner or Shark?";
 
 type Frame = { at: number; via: "ws" | "polling"; view: PlayerView };
 type AckRecord = { id: string; type: string; round: number; ok?: boolean };
@@ -512,6 +536,32 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   const breakingLabels = new Set<string>();
   const HEADLINES = headlines();
   expect(HEADLINES.length, "headline list parsed from templates.ts").toBe(40);
+  // Every time the roles card opens, on any page load (fresh context: once).
+  const rolesCardOpened: { at: number; round: number | undefined }[] = [];
+  const rolesCardProblems: string[] = [];
+  await page.context().exposeBinding("__qaRolesCardOpened", () => {
+    rolesCardOpened.push({ at: Date.now(), round: frames.at(-1)?.view.round });
+  });
+  await page.context().addInitScript((title: string) => {
+    let open = false;
+    const check = () => {
+      const d = document.querySelector<HTMLDialogElement>(
+        `dialog[aria-label="${title}"]`,
+      );
+      const now = Boolean(d?.open);
+      if (now && !open)
+        (
+          window as unknown as { __qaRolesCardOpened?: () => void }
+        ).__qaRolesCardOpened?.();
+      open = now;
+    };
+    new MutationObserver(check).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["open"],
+    });
+  }, ROLES_CARD_TITLE);
 
   // Home → solo → skip the tutorial.
   await page.goto("/");
@@ -601,8 +651,18 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
       round: n,
       insider: nameOf(start.insiderId!),
       humanInsider,
-      expectedArm: n % 2 === 1 ? "ai" : "template",
+      expectedArm: armOf(n),
     };
+    // T8: in a fresh browser the roles card covers round 1 until "Got it".
+    const rolesCard = page.getByRole("dialog", { name: ROLES_CARD_TITLE });
+    if (n === 1) {
+      await expect(rolesCard, "roles card in round 1").toBeVisible({
+        timeout: 10_000,
+      });
+      await rolesCard.getByRole("button", { name: "Got it" }).click();
+      await expect(rolesCard).toBeHidden();
+    } else if (await rolesCard.count())
+      rolesCardProblems.push(`round ${n}: the roles card is open`);
 
     if (humanInsider) {
       const tipView = await waitForView(
@@ -688,6 +748,12 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     thrown.set(n, emoji);
     const line = reveal.locator(".breaking.visible p");
     await expect(line).toBeVisible({ timeout: 7_000 });
+    // Wall time from the first REVEAL state to the line on screen (an upper
+    // bound: the reaction click comes first). The client shows it at 2.8 s.
+    const revealArrived = frames.find(
+      (f) => f.view.round === n && f.view.phase === "REVEAL",
+    )!.at;
+    const lineVisibleAfterMs = Date.now() - revealArrived;
     const narration = (await line.innerText()).trim();
     breakingLabels.add(
       (await reveal.locator(".breaking span").first().innerText()).trim(),
@@ -850,6 +916,7 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
       direction: r.direction,
       tip: r.tip,
       narration,
+      lineVisibleAfterMs,
       receipts: receiptLines,
       reaction: emoji,
       revealMs,
@@ -971,9 +1038,29 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     if (t.source !== "template")
       traceProblems.push(`${at}: source ${String(t.source)} without a key`);
     const reactions = t.reactions as Record<Emoji, number>;
+    // A forced fault: every model request ends without text, near the 2.5 s
+    // limit (timeout) or at once (unavailable). The Closing Bell asks too.
+    if (FAULT && t.arm === "ai") {
+      const ms = Number(t.latencyMs);
+      if (t.outcome !== "no_text")
+        traceProblems.push(`${at}: outcome ${String(t.outcome)} under a fault`);
+      if (
+        FAULT === "timeout"
+          ? !(ms >= FAULT_TIMEOUT_MS[0] && ms <= FAULT_TIMEOUT_MS[1])
+          : !(ms >= 0 && ms <= FAULT_UNAVAILABLE_MAX_MS)
+      )
+        traceProblems.push(
+          `${at}: latencyMs ${String(t.latencyMs)} (${FAULT})`,
+        );
+    }
+    if (
+      t.kind === "closing" &&
+      t.arm !== (AB === "template" ? "template" : "ai")
+    )
+      traceProblems.push(`${at}: closing arm ${String(t.arm)}`);
     if (t.kind === "round") {
       const round = Number(t.round);
-      const arm = round % 2 === 1 ? "ai" : "template";
+      const arm = armOf(round);
       if (t.arm !== arm)
         traceProblems.push(
           `${at}: round ${round} arm ${String(t.arm)}, expected ${arm}`,
@@ -1042,9 +1129,16 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
     commands: [...acks.values()],
     trace: {
       file: TRACE_FILE,
+      narrationAb: AB,
+      fault: FAULT || null,
       records: records.length,
+      outcomes: records.map(
+        (t) =>
+          `${String(t.kind)} ${String(t.round)}: ${String(t.arm)} ${String(t.outcome)} ${String(t.latencyMs)} ms`,
+      ),
       problems: traceProblems,
     },
+    rolesCard: { opened: rolesCardOpened, problems: rolesCardProblems },
     boundary,
     anchorProblems,
     scoringProblems,
@@ -1078,5 +1172,12 @@ test("solo game reaches FINAL; traces and knowledge boundary hold", async ({
   expect.soft(tutorialProblems, "QA-1 tutorial turn range").toEqual([]);
   expect.soft(colourProblems, "QA-2 avatar colours").toEqual([]);
   expect.soft(pacingProblems, "solo pacing").toEqual([]);
+  expect.soft(rolesCardProblems, "T8 roles card after round 1").toEqual([]);
+  expect
+    .soft(
+      rolesCardOpened.map((o) => o.round),
+      "T8 roles card opened once, in round 1",
+    )
+    .toEqual([1]);
   expect(boundary.frames, "state messages captured").toBeGreaterThan(20);
 });
