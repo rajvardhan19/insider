@@ -18,5 +18,22 @@ services:
         value: production
       - key: HOST
         value: 0.0.0.0
+      # The AI news anchor, on the course's Vertex AI credits (docs/release.md).
+      # Set AI_MAX_CALLS to "0" to take the AI off.
+      - key: NARRATION_PROVIDER
+        value: vertex
+      - key: GOOGLE_CLOUD_LOCATION
+        value: global
+      - key: COURSE_MODEL
+        value: gemini-3-flash-preview
+      - key: NARRATION_AB
+        value: ai
       - key: AI_MAX_CALLS
-        value: "0"
+        value: "500"
+      - key: AI_MAX_CONCURRENT
+        value: "3"
+      # Secrets: entered by hand in the Render dashboard, never committed.
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false
