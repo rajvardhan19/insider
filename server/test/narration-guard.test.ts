@@ -79,7 +79,63 @@ describe("fact guard (fallback F4)", () => {
     expect(contradictsFacts(text, request)).toBe(false);
   });
 
-  it("never blocks the Closing Bell, which carries no round roles", () => {
+  it.each([
+    "Tap Dancing Crab Company shuffled upward, leaving Alex and Sam feeling pinchy after following Lucy's fishy advice. Our untruthful Shark snapped up two hundred coins while the others took a tumble!",
+    "Lucy won 200 coins.",
+    "The Shark hauled in a two-hundred-coin prize!",
+    "Lucy gained fifty.",
+    "Lucy gained 100 coins.", // Even accurate amounts belong in the receipts.
+  ])("keeps round amounts in the receipts: %s", (text) => {
+    expect(contradictsFacts(text, round("Lucy", "SHARK"))).toBe(true);
+  });
+
+  it("keeps names containing digits and qualitative gains", () => {
+    expect(
+      contradictsFacts("Player42 won big!", round("Player42", "SHARK")),
+    ).toBe(false);
+  });
+
+  it.each([
+    "Our shared winners remain shared.",
+    "Will our players keep sharing the top spot?",
+    "Alex and Sam tied for first.",
+  ])("checks shared wins against the standings: %s", (line) => {
+    const closing = (winners: string[]): NarrationRequest => ({
+      kind: "closing",
+      facts: { winners },
+    });
+    expect(contradictsFacts(line, closing(["Alex"]))).toBe(true);
+    expect(contradictsFacts(line, closing(["Alex", "Sam"]))).toBe(false);
+    expect(
+      contradictsFacts("Alex leads with 1800 coins.", closing(["Alex"])),
+    ).toBe(false);
+  });
+
+  it("checks the run 9 role, tip and unsupported closing claims", () => {
+    const role = "Sam took a tumble for doubting our truthful Shark.";
+    expect(contradictsFacts(role, round("Alex", "PARTNER"))).toBe(true);
+    expect(contradictsFacts(role, round("Alex", "SHARK"))).toBe(false);
+    const tip =
+      "Our partner gave a misleading tip that certainly didn't help the bottom line!";
+    const request = round("Say UP now", "PARTNER");
+    expect(
+      contradictsFacts(tip, {
+        ...request,
+        facts: { ...request.facts, truthful: true },
+      }),
+    ).toBe(true);
+    expect(
+      contradictsFacts("Lucy gave a misleading tip.", round("Lucy", "SHARK")),
+    ).toBe(false);
+    expect(
+      contradictsFacts(
+        "Sam kept things quiet with a cautious sit-out strategy.",
+        { kind: "closing", facts: { winners: ["Alex"] } },
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores round roles in the Closing Bell", () => {
     expect(
       contradictsFacts("Partner Maya was a shark.", {
         kind: "closing",
