@@ -147,6 +147,9 @@ type Call = {
 };
 let lastCall: Call | undefined;
 const transport: typeof fetch = async (input, init) => {
+  // A service-account token request is not a model call: pass it through.
+  if (String(input).startsWith("https://oauth2.googleapis.com/"))
+    return fetch(input, init);
   // Status 0 means the request was sent but no response arrived in time.
   const call: Call = { status: 0 };
   lastCall = call;
@@ -225,6 +228,14 @@ if (!backend.configured) {
   process.exit(1);
 }
 const narrator = createNarrator(process.env, transport);
+// A service-account key needs its first token before trial 1 (10 s at most).
+const tokenDeadline = Date.now() + 10_000;
+while (narrator.ready && !narrator.ready() && Date.now() < tokenDeadline)
+  await new Promise((resolve) => setTimeout(resolve, 250));
+if (narrator.ready && !narrator.ready()) {
+  console.error("No token after 10 s; check the credential. No trial was run.");
+  process.exit(1);
+}
 const model = backend.model;
 const trials = [];
 let spent = 0;
@@ -352,6 +363,7 @@ const report = {
         ? "Vertex AI generateContent"
         : "OpenAI Responses",
     store: false,
+    auth: backend.auth,
     maxOutputTokensRound: 120,
     maxOutputTokensClosing: 240,
     timeoutMs: 2500,
@@ -391,7 +403,7 @@ const cell = (s: string | null) =>
 const md = [
   `# Live narrator evaluation, ${stamp}`,
   "",
-  `Configuration \`narrator-v6\`, provider \`${backend.name}\`. Model requested \`${model}\`; returned ${report.modelsReturned.map((m) => `\`${m}\``).join(", ") || "none"}. ${backend.name === "vertex" ? "Vertex AI generateContent" : "OpenAI Responses API, `store: false`"}, 1 attempt, 2.5 s timeout, at most 120 output tokens per round and 240 for the Closing Bell.`,
+  `Configuration \`narrator-v6\`, provider \`${backend.name}\` (auth \`${backend.auth}\`). Model requested \`${model}\`; returned ${report.modelsReturned.map((m) => `\`${m}\``).join(", ") || "none"}. ${backend.name === "vertex" ? "Vertex AI generateContent" : "OpenAI Responses API, `store: false`"}, 1 attempt, 2.5 s timeout, at most 120 output tokens per round and 240 for the Closing Bell.`,
   "",
   `Budget: at most ${MAX_TRIALS} trials and $${MAX_COST_USD} per run. Price basis: $${PRICE.input} / $${PRICE.output} per million input / output tokens (list price; confirm on the provider's pricing page).`,
   "",

@@ -1,9 +1,5 @@
 import { createApp } from "./app.js";
-import {
-  createNarrator,
-  parseNarrationFault,
-  selectBackend,
-} from "./narration/narrator.js";
+import { startNarration } from "./narration/narrator.js";
 import { jsonlTrace, parseNarrationMode } from "./narration/trace.js";
 const port = Number(process.env.PORT ?? 3001);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -11,16 +7,17 @@ if (!Number.isInteger(port) || port < 1 || port > 65535)
 if (process.env.NODE_ENV === "production" && !process.env.PUBLIC_ORIGIN)
   throw new Error("PUBLIC_ORIGIN is required in production.");
 const narrationMode = parseNarrationMode(process.env.NARRATION_AB);
-const backend = selectBackend(process.env);
-const narrationFault = parseNarrationFault(process.env.NARRATION_FAULT);
-// Start a service-account token renewal now, so the first reveal can use it.
-backend.ready?.();
+const {
+  backend,
+  fault: narrationFault,
+  narrator,
+} = startNarration(process.env);
 const trace = process.env.NARRATION_TRACE_FILE
   ? jsonlTrace(process.env.NARRATION_TRACE_FILE)
   : undefined;
 const server = createApp({
   origin: process.env.PUBLIC_ORIGIN,
-  rooms: { narrator: createNarrator(), narrationMode, trace },
+  rooms: { narrator, narrationMode, trace },
 });
 server.http.listen(port, process.env.HOST ?? "127.0.0.1", () => {
   console.info(

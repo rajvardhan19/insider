@@ -89,6 +89,8 @@ export function serviceAccountTokens(
     try {
       const response = await transport(sa.token_uri, {
         method: "POST",
+        // A redirect would resend the signed assertion to another host (G4QA-3).
+        redirect: "error",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",

@@ -13,6 +13,11 @@ export interface NarrationProvider {
     request: NarrationRequest,
     signal: AbortSignal,
   ): Promise<string | null>;
+  /**
+   * Whether a request could be sent now. The first call starts a
+   * service-account token renewal, so the server calls it once at startup.
+   */
+  ready?(): boolean;
 }
 export const templateOnly: NarrationProvider = {
   async generate() {
@@ -286,6 +291,16 @@ export function parseNarrationFault(
   if (fault === "timeout" || fault === "unavailable") return fault;
   throw new Error("NARRATION_FAULT must be timeout or unavailable.");
 }
+const CREDENTIALS = [
+  "OPENAI_API_KEY",
+  "VERTEX_ACCESS_TOKEN",
+  "GOOGLE_SERVICE_ACCOUNT_JSON",
+] as const;
+function withoutCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const copy = { ...env };
+  for (const name of CREDENTIALS) delete copy[name];
+  return copy;
+}
 function faultTransport(fault: NarrationFault): typeof fetch {
   return (_url, init) =>
     fault === "unavailable"
@@ -299,6 +314,20 @@ function faultTransport(fault: NarrationFault): typeof fetch {
         });
 }
 
+/**
+ * What the server builds at startup: the backend that its log line describes
+ * (building one contacts nobody), and the one narrator, warmed so that a
+ * service-account token is ready by the first reveal. Under NARRATION_FAULT the
+ * warm-up does nothing, and no request leaves the server (G4QA-2).
+ */
+export function startNarration(env: NodeJS.ProcessEnv = process.env) {
+  const backend = selectBackend(env);
+  const fault = parseNarrationFault(env.NARRATION_FAULT);
+  const narrator = createNarrator(env);
+  narrator.ready?.();
+  return { backend, fault, narrator };
+}
+
 /** One instance per server: admission budgets are shared by every room. */
 export function createNarrator(
   env: NodeJS.ProcessEnv = process.env,
@@ -308,17 +337,21 @@ export function createNarrator(
     maxConcurrent = limit(env, "AI_MAX_CONCURRENT", 3, 20);
   const fault = parseNarrationFault(env.NARRATION_FAULT);
   // A forced fault runs the whole request path without contacting a provider.
+  // Its backend holds no credential, so not even a token request is made (G4QA-2).
   const send = fault ? faultTransport(fault) : transport;
-  const backend = selectBackend(env, send);
+  const backend = selectBackend(fault ? withoutCredentials(env) : env, send);
   const configured = backend.configured || fault !== undefined;
+  const ready = () =>
+    fault !== undefined ||
+    (configured && (backend.ready ? backend.ready() : true));
   let calls = 0,
     active = 0;
   return {
+    ready,
     async generate(request, parentSignal) {
       const input = JSON.stringify(request.facts);
       if (
-        !configured ||
-        (!fault && backend.ready && !backend.ready()) ||
+        !ready() ||
         parentSignal.aborted ||
         input.length > 12000 ||
         calls >= maxCalls ||
@@ -343,6 +376,8 @@ export function createNarrator(
           const { url, init } = backend.request(request.kind, input);
           const response = await send(url, {
             ...init,
+            // A redirect could carry the request to another host (G4QA-3).
+            redirect: "error",
             signal: controller.signal,
           });
           if (!response.ok || !response.body) return null;
