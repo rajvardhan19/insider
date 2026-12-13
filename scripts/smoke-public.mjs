@@ -84,7 +84,10 @@ try {
   assert.equal(page.status, 200);
   assert.match(await page.text(), /<div id="root"><\/div>/);
   await act(host, { type: "start" });
-  await until(() => views.get(guest)?.phase === "TIP");
+  // Both views: the Insider is read from the host's view (Dec 12, a race).
+  await until(
+    () => views.get(host)?.phase === "TIP" && views.get(guest)?.phase === "TIP",
+  );
   assert.equal(views.get(guest).totalRounds, playerCount * 3);
   assert.equal(
     views.get(guest).phaseEndsAt - views.get(guest).phaseStartedAt,
